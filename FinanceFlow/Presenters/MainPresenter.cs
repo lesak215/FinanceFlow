@@ -6,9 +6,7 @@ using System.Windows;
 using FinanceFlow.Services;
 namespace FinanceFlow.Presenters
 {
-    /// <summary>
     /// Презентер для главного окна
-    /// </summary>
     public class MainPresenter : BasePresenter<IMainView>
     {
         private readonly FinanceService _financeService;
@@ -43,12 +41,14 @@ namespace FinanceFlow.Presenters
 
                 // Загружаем категории
                 View.Categories = _financeService.GetAllCategories();
-
+                // Обновляем UI списка категорий
+                if (View is MainWindow mainWindow)
+                {
+                    mainWindow.UpdateCategoriesList();
+                }
                 // Обновляем статистику
                 UpdateStatistics();
 
-                // Обновляем UI
-                View.UpdateTransactionsList();
             }
             catch (Exception ex)
             {
@@ -154,22 +154,46 @@ namespace FinanceFlow.Presenters
         {
             try
             {
-                // Использовать Factory Method для создания отчетов
-                var report = _financeService.GenerateReport(
-                    View.FilterDateFrom,
-                    View.FilterDateTo);
+                // Получаем данные для фильтров
+                var dateFrom = View.FilterDateFrom;
+                var dateTo = View.FilterDateTo;
 
-                View.ShowMessage($"Отчет сформирован:\n" +
-                               $"Период: {report.Period}\n" +
-                               $"Всего транзакций: {report.TotalTransactions}\n" +
-                               $"Общий доход: {report.TotalIncome:N2}\n" +
-                               $"Общий расход: {report.TotalExpense:N2}",
-                    "Финансовый отчет");
+                // Создаем отчет по категориям за выбранный период
+                if (DateTime.TryParse(dateFrom, out DateTime startDate) &&
+                    DateTime.TryParse(dateTo, out DateTime endDate))
+                {
+                    var report = _financeService.CreateReport(
+                        ReportFactory.ReportType.Category,
+                        startDate,
+                        endDate);
+
+                    // Показываем отчет
+                    ShowReportDialog(report);
+                }
+                else
+                {
+                    // Или месячный отчет по умолчанию
+                    var now = DateTime.Now;
+                    var report = _financeService.CreateReport(
+                        ReportFactory.ReportType.Monthly,
+                        now.Year,
+                        now.Month);
+
+                    ShowReportDialog(report);
+                }
             }
             catch (Exception ex)
             {
                 View.ShowError($"Ошибка при формировании отчета: {ex.Message}");
             }
+        }
+
+        private void ShowReportDialog(IReport report)
+        {
+            // Создаем диалоговое окно для отчета
+            var reportWindow = new ReportWindow(report);
+            reportWindow.Owner = (Window)View;
+            reportWindow.ShowDialog();
         }
 
         private void UpdateStatistics()

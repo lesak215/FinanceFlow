@@ -6,101 +6,76 @@ using FinanceFlow.Models;
 namespace FinanceFlow.Services
 {
     /// Сервис для работы с финансовыми данными
+    /// Использует JsonDataService (Singleton) для хранения данных
     public class FinanceService
     {
-        private List<Transaction> _transactions;
-        private List<Category> _categories;
-        private int _nextTransactionId = 1;
-        private int _nextCategoryId = 1;
+        private readonly IDataService _dataService;
 
         public FinanceService()
         {
-            InitializeData();
-        }
-
-        private void InitializeData()
-        {
-            // Инициализируем категории
-            _categories = new List<Category>
-            {
-                new Category("Зарплата", TransactionType.Income, "#27AE60") { Id = _nextCategoryId++ },
-                new Category("Фриланс", TransactionType.Income, "#2ECC71") { Id = _nextCategoryId++ },
-                new Category("Инвестиции", TransactionType.Income, "#3498DB") { Id = _nextCategoryId++ },
-                new Category("Аренда", TransactionType.Expense, "#E74C3C") { Id = _nextCategoryId++ },
-                new Category("Продукты", TransactionType.Expense, "#E67E22") { Id = _nextCategoryId++ },
-                new Category("Транспорт", TransactionType.Expense, "#F39C12") { Id = _nextCategoryId++ },
-                new Category("Развлечения", TransactionType.Expense, "#9B59B6") { Id = _nextCategoryId++ },
-                new Category("Образование", TransactionType.Expense, "#1ABC9C") { Id = _nextCategoryId++ }
-            };
-
-            // Инициализируем тестовые транзакции
-            _transactions = new List<Transaction>
-            {
-                new Transaction(50000, "Зарплата", "Оклад за январь", TransactionType.Income)
-                    { Id = _nextTransactionId++, Date = new DateTime(2024, 1, 25) },
-                new Transaction(15000, "Фриланс", "Разработка сайта", TransactionType.Income)
-                    { Id = _nextTransactionId++, Date = new DateTime(2024, 1, 20) },
-                new Transaction(30000, "Аренда", "Оплата аренды квартиры", TransactionType.Expense)
-                    { Id = _nextTransactionId++, Date = new DateTime(2024, 1, 5) },
-                new Transaction(12000, "Продукты", "Супермаркет", TransactionType.Expense)
-                    { Id = _nextTransactionId++, Date = new DateTime(2024, 1, 10) },
-                new Transaction(5000, "Транспорт", "Бензин и такси", TransactionType.Expense)
-                    { Id = _nextTransactionId++, Date = new DateTime(2024, 1, 15) },
-                new Transaction(8000, "Развлечения", "Ресторан и кино", TransactionType.Expense)
-                    { Id = _nextTransactionId++, Date = new DateTime(2024, 1, 18) }
-            };
+            // Используем Singleton экземпляр JsonDataService
+            _dataService = JsonDataService.Instance;
         }
 
         // CRUD операции для транзакций
         public List<Transaction> GetAllTransactions()
         {
-            return new List<Transaction>(_transactions);
+            return _dataService.GetAllTransactions();
         }
 
         public Transaction GetTransactionById(int id)
         {
-            return _transactions.FirstOrDefault(t => t.Id == id);
+            return _dataService.GetTransactionById(id);
         }
 
         public void AddTransaction(Transaction transaction)
         {
-            transaction.Id = _nextTransactionId++;
-            _transactions.Add(transaction);
+            _dataService.AddTransaction(transaction);
         }
 
         public void UpdateTransaction(Transaction transaction)
         {
-            var existing = GetTransactionById(transaction.Id);
-            if (existing != null)
-            {
-                existing.Date = transaction.Date;
-                existing.Amount = transaction.Amount;
-                existing.Category = transaction.Category;
-                existing.Description = transaction.Description;
-                existing.Type = transaction.Type;
-            }
+            _dataService.UpdateTransaction(transaction);
         }
 
         public void DeleteTransaction(int id)
         {
-            var transaction = GetTransactionById(id);
-            if (transaction != null)
-            {
-                _transactions.Remove(transaction);
-            }
+            _dataService.DeleteTransaction(id);
         }
 
         // Методы для категорий
         public List<Category> GetAllCategories()
         {
-            return new List<Category>(_categories);
+            return _dataService.GetAllCategories();
         }
 
         public Category GetCategoryByName(string name)
         {
-            return _categories.FirstOrDefault(c => c.Name == name);
+            return _dataService.GetCategoryByName(name);
         }
 
+        public void AddCategory(Category category)
+        {
+            _dataService.AddCategory(category);
+        }
+
+        public void UpdateCategory(Category category)
+        {
+            _dataService.UpdateCategory(category);
+        }
+
+        public void DeleteCategory(int id)
+        {
+            _dataService.DeleteCategory(id);
+        }
+        public class Report
+        {
+            public string Period { get; set; }
+            public int TotalTransactions { get; set; }
+            public decimal TotalIncome { get; set; }
+            public decimal TotalExpense { get; set; }
+            public decimal Balance { get; set; }
+        }
         // Методы фильтрации
         public List<Transaction> GetFilteredTransactions(
             bool? type = null,
@@ -108,7 +83,8 @@ namespace FinanceFlow.Services
             string dateFrom = null,
             string dateTo = null)
         {
-            var query = _transactions.AsEnumerable();
+            var transactions = _dataService.GetAllTransactions();
+            var query = transactions.AsEnumerable();
 
             // Фильтр по типу
             if (type.HasValue)
@@ -137,7 +113,14 @@ namespace FinanceFlow.Services
 
             return query.OrderByDescending(t => t.Date).ToList();
         }
-
+        /// Создает отчет с помощью Factory Method
+        public IReport CreateReport(
+            ReportFactory.ReportType reportType,
+            params object[] parameters)
+        {
+            var transactions = GetAllTransactions();
+            return ReportFactory.CreateReport(reportType, transactions, parameters);
+        }
         // Генерация отчета
         public Report GenerateReport(string dateFrom = null, string dateTo = null)
         {
@@ -160,14 +143,5 @@ namespace FinanceFlow.Services
                 Balance = income - expense
             };
         }
-    }
-
-    public class Report
-    {
-        public string Period { get; set; }
-        public int TotalTransactions { get; set; }
-        public decimal TotalIncome { get; set; }
-        public decimal TotalExpense { get; set; }
-        public decimal Balance { get; set; }
     }
 }
